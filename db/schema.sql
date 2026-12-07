@@ -29,7 +29,7 @@ CREATE TABLE vacation_requests (
                        CHECK (char_length(btrim(description)) BETWEEN 10 AND 500),
     site_id            INTEGER NOT NULL REFERENCES sites(id)
                        ON UPDATE CASCADE ON DELETE RESTRICT,
-    status             TEXT NOT NULL
+    status             VARCHAR(20) NOT NULL
                        CHECK (status IN ('New', 'InProgress', 'Closed', 'Cancelled')),
     created_at         TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     created_by_user_id INTEGER NOT NULL REFERENCES users(id)

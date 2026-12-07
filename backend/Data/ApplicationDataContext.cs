@@ -102,7 +102,7 @@ public sealed class ApplicationDataContext : DbContext
             entity.Property(e => e.SiteId).HasColumnName("site_id");
             entity.Property(e => e.Status)
                 .HasColumnName("status")
-                .IsRequired();
+                .HasMaxLength(20).IsRequired();
             entity.Property(e => e.CreatedAt)
                 .HasColumnName("created_at")
                 .HasColumnType("timestamp with time zone")
