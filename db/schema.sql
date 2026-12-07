@@ -53,3 +53,6 @@ CREATE INDEX vacation_requests_created_at_idx
 -- Дополнительный индекс для поиска заявок назначенного исполнителя.
 CREATE INDEX vacation_requests_assignee_user_id_idx
     ON vacation_requests (assignee_user_id);
+
+CREATE INDEX IX_vacation_requests_created_by_user_id
+ON vacation_requests(created_by_user_id);
