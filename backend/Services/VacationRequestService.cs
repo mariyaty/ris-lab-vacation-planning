@@ -1,57 +1,123 @@
+using Microsoft.EntityFrameworkCore;
+using RisVacationPlanning.Backend.Data;
+using RisVacationPlanning.Backend.Data.Entities;
 using RisVacationPlanning.Backend.Models;
 
 namespace RisVacationPlanning.Backend.Services;
 
-public sealed class VacationRequestService
+public sealed class VacationRequestService : IVacationRequestService
 {
-    private readonly List<VacationRequest> _items = [];
-    private int _nextId = 1;
+    private readonly ApplicationDataContext _db;
 
-    public IReadOnlyList<VacationRequest> GetAll() =>
-        _items.OrderByDescending(x => x.Id).ToList();
-
-    public VacationRequest? GetById(int id) =>
-        _items.FirstOrDefault(x => x.Id == id);
-
-    public VacationRequest Create(string title, int siteId, string description)
+    public VacationRequestService(ApplicationDataContext db)
     {
-        var item = new VacationRequest(
-            Id: _nextId,
-            Number: $"VR-{_nextId:00000}",
-            Title: title.Trim(),
-            SiteId: siteId,
-            Description: description.Trim(),
-            Status: "New",
-            CreatedByUserId: 5,
-            AssigneeUserId: null,
-            CreatedAt: DateTime.UtcNow
+        _db = db;
+    }
+
+    public async Task<IReadOnlyList<VacationRequest>> GetAllAsync()
+    {
+        var entities = await _db.VacationRequests
+            .AsNoTracking()
+            .OrderByDescending(x => x.Id)
+            .ToListAsync();
+
+        return entities.Select(ToModel).ToList();
+    }
+
+    public async Task<VacationRequest?> GetByIdAsync(int id)
+    {
+        var entity = await _db.VacationRequests
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == id);
+
+        return entity is null ? null : ToModel(entity);
+    }
+
+    public async Task<VacationRequest> CreateAsync(
+        string title, int siteId, string description)
+    {
+        // Получаем следующий ID непосредственно из последовательности PostgreSQL.
+        var nextId = await _db.Database
+            .SqlQueryRaw<long>(
+                "SELECT nextval(pg_get_serial_sequence('vacation_requests', 'id')) AS \"Value\"")
+            .SingleAsync();
+
+        var id = checked((int)nextId);
+
+        var entity = new VacationRequestEntity
+        {
+            Id = id,
+            Number = $"VR-{id:00000}",
+            Title = title.Trim(),
+            SiteId = siteId,
+            Description = description.Trim(),
+            Status = "New",
+            CreatedByUserId = 1,
+            AssigneeUserId = null,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _db.VacationRequests.Add(entity);
+        await _db.SaveChangesAsync();
+
+        return ToModel(entity);
+    }
+
+    public async Task<VacationRequest?> AssignAsync(int id, int assigneeUserId)
+    {
+        var entity = await _db.VacationRequests
+            .FirstOrDefaultAsync(x => x.Id == id);
+
+        if (entity is null)
+            return null;
+
+        var userExists = await _db.Users
+            .AnyAsync(x => x.Id == assigneeUserId);
+
+        if (!userExists)
+            return null;
+
+        entity.AssigneeUserId = assigneeUserId;
+
+        await _db.SaveChangesAsync();
+
+        return ToModel(entity);
+    }
+
+    public async Task<(VacationRequest? Item, string? Conflict)> ChangeStatusAsync(
+        int id, string status)
+    {
+        var entity = await _db.VacationRequests
+            .FirstOrDefaultAsync(x => x.Id == id);
+
+        if (entity is null)
+            return (null, null);
+
+        if (status == "InProgress" && entity.AssigneeUserId is null)
+        {
+            return (
+                ToModel(entity),
+                "Нельзя перевести заявку в InProgress без назначенного исполнителя."
+            );
+        }
+
+        entity.Status = status;
+
+        await _db.SaveChangesAsync();
+
+        return (ToModel(entity), null);
+    }
+
+    private static VacationRequest ToModel(VacationRequestEntity entity) =>
+        new(
+            entity.Id,
+            entity.Number,
+            entity.Title,
+            entity.SiteId,
+            entity.Description,
+            entity.Status,
+            entity.CreatedByUserId,
+            entity.AssigneeUserId,
+            entity.CreatedAt
         );
-
-        _nextId++;
-        _items.Add(item);
-        return item;
-    }
-
-    public VacationRequest? Assign(int id, int assigneeUserId)
-    {
-        var index = _items.FindIndex(x => x.Id == id);
-        if (index < 0) return null;
-
-        var updated = _items[index] with { AssigneeUserId = assigneeUserId };
-        _items[index] = updated;
-        return updated;
-    }
-
-    public (VacationRequest? Item, string? Conflict) ChangeStatus(int id, string status)
-    {
-        var index = _items.FindIndex(x => x.Id == id);
-        if (index < 0) return (null, null);
-
-        if (status == "InProgress" && _items[index].AssigneeUserId is null)
-            return (_items[index], "Нельзя перевести заявку в InProgress без назначенного исполнителя.");
-
-        var updated = _items[index] with { Status = status };
-        _items[index] = updated;
-        return (updated, null);
-    }
 }
