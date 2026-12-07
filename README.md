@@ -20,8 +20,10 @@
 - Vue 3
 - JavaScript
 - Vite
-- ASP.NET Core
-- PostgreSQL
+- ASP.NET Core (.NET 8)
+- Entity Framework Core 8
+- Npgsql
+- PostgreSQL 16
 
 ## Основная сущность
 
@@ -377,3 +379,51 @@ sudo -u postgres psql -d course_vacation_planning -c "SELECT status, COUNT(*) FR
 ### Отчёт
 
 Отчёт по ЛР9: [docs/reports/lab-09.md](docs/reports/lab-09.md).
+
+
+## Лабораторная работа № 10. Интеграция ASP.NET Core с PostgreSQL через EF Core
+
+В ЛР10 серверная часть интегрирована с PostgreSQL с помощью Entity Framework Core 8. Заявки сохраняются в базе данных и остаются доступными после перезапуска backend.
+
+### Реализация
+
+- `ApplicationDataContext` — контекст базы данных.
+- `SiteEntity`, `UserEntity`, `VacationRequestEntity` — сущности EF Core.
+- `backend/Migrations/` — миграция `InitialCreate` и снимок модели.
+- `Npgsql` — провайдер PostgreSQL.
+- Строка подключения хранится в User Secrets.
+
+### REST API
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| GET | `/api/vacation-requests` | Получить список заявок |
+| GET | `/api/vacation-requests/{id}` | Получить заявку по ID |
+| POST | `/api/vacation-requests` | Создать заявку |
+| PATCH | `/api/vacation-requests/{id}/assignee` | Назначить ответственного |
+| PATCH | `/api/vacation-requests/{id}/status` | Изменить статус |
+
+При переводе заявки в `InProgress` без ответственного API возвращает HTTP `409 Conflict`.
+
+### Запуск backend
+
+Из корня репозитория:
+
+```bash
+ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5080 dotnet run --no-launch-profile --project backend/backend.csproj
+```
+
+Swagger: `http://localhost:5080/swagger`.
+
+Проверка подключения к базе данных: `/db-health`.
+
+### Проверка
+
+Проверены получение списка заявок, создание заявки, назначение ответственного и изменение статуса. После перезапуска backend созданная заявка сохранилась в PostgreSQL. Также проверено ограничение, запрещающее перевод заявки в `InProgress` без ответственного.
+
+### Документация
+
+- [Отчёт по ЛР10](docs/reports/lab-10.md)
+- [SQL-схема базы данных](db/schema.sql)
+- [Начальные данные](db/seed.sql)
+- [SQL-запросы](db/queries.sql)
